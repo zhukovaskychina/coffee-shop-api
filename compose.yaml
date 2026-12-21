@@ -1,0 +1,66 @@
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: coffee
+      MYSQL_USER: coffee
+      MYSQL_PASSWORD_FILE: /run/coffee/spring.datasource.password
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      MYSQL_ROOT_HOST: localhost
+    # Generate the bootstrap password privately. The image's random-password mode logs it.
+    entrypoint:
+      - bash
+      - -euc
+      - |
+        set -o pipefail
+        umask 077
+        if [ ! -s "$$MYSQL_PASSWORD_FILE" ]; then
+          if [ -n "$$DB_PASSWORD" ]; then
+            printf %s "$$DB_PASSWORD" > "$$MYSQL_PASSWORD_FILE"
+          elif [ -d /var/lib/mysql/mysql ]; then
+            # The previous local demo used this application password.
+            printf %s local-coffee-db > "$$MYSQL_PASSWORD_FILE"
+          else
+            openssl rand -hex 32 | tr -d '\n' > "$$MYSQL_PASSWORD_FILE"
+          fi
+        fi
+        chown 10001:10001 "$$MYSQL_PASSWORD_FILE"
+        chmod 0400 "$$MYSQL_PASSWORD_FILE"
+        if [ ! -d /var/lib/mysql/mysql ]; then
+          if [ ! -s /run/bootstrap/root ]; then
+            openssl rand -hex 32 > /run/bootstrap/root
+          fi
+          export MYSQL_ROOT_PASSWORD_FILE=/run/bootstrap/root
+        fi
+        umask 022
+        exec /usr/local/bin/docker-entrypoint.sh mysqld
+    volumes:
+      - orders:/var/lib/mysql
+      - bootstrap:/run/bootstrap
+      - db-client:/run/coffee
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$(cat $$MYSQL_PASSWORD_FILE) mysql -h 127.0.0.1 -u coffee coffee -e 'SELECT 1'"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    environment:
+      DB_HOST: db
+      SPRING_CONFIG_IMPORT: configtree:/run/coffee/
+    volumes:
+      - db-client:/run/coffee:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  orders:
+  bootstrap:
+  db-client:

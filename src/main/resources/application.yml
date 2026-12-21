@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: coffee-shop
+  datasource:
+    url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/coffee?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&sslMode=DISABLED
+    username: coffee
+    password: ${DB_PASSWORD:}
+    hikari:
+      connection-init-sql: "SET time_zone = '+00:00'"
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+      fail-on-numbers-for-enums: true
+      accept-float-as-int: false
+      fail-on-trailing-tokens: true
+    mapper:
+      allow-coercion-of-scalars: false
+shop:
+  currency: USD
+  owner-hash: '${OWNER_HASH:$2a$10$kLi3taUBTe48C9oNHHFTJO96YxvPB/5kZc1frcXaP.ASoYdLp.2.S}'
+logging:
+  pattern:
+    level: "%5p requestId=%X{requestId:-none}"
